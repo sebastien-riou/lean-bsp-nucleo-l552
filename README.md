@@ -33,7 +33,7 @@ lbsp build-load-run --bsp nucleo-l552 --until 'hello-world done' --timeout 60
 | Heap usage | lean-bsp's heap counter (contract 1.4), `src/bsp_heap.c`: the bytes requested from `malloc`, `calloc` and `realloc` and not freed yet, at most since the last reset. The heap itself is newlib's, grown by `_sbrk` (`Core/Src/sysmem.c`) up to the stack's reserve |
 | Reset | `NVIC_SystemReset()` |
 | `app_tick` | from `SysTick_Handler`, every millisecond |
-| `app_on_fault` | from the HardFault, MemManage, BusFault and UsageFault handlers, and from the NMI after a one-line report on UART 0, written straight to the USART: `lean-bsp: NMI, flash ECC double error, FLASH_ECCR=0x...` for a read of flash a power cut left half-programmed or half-erased (`pc` is 0). The BSP then stops: it makes test and demo firmware, and does not recover from the fault as production firmware would have to |
+| `app_on_fault` | from the HardFault, MemManage, BusFault and UsageFault handlers, `pc` the address of the faulting instruction (the PC the core stacked), and from the NMI, `pc` 0, after a one-line report on UART 0, written straight to the USART: `lean-bsp: NMI, flash ECC double error, FLASH_ECCR=0x...` for a read of flash a power cut left half-programmed or half-erased. The BSP then stops: it makes test and demo firmware, and does not recover from the fault as production firmware would have to |
 | `app_on_exit` | default does nothing: `main()` then parks the CPU |
 | Flash/NVM | region 0, `bank2`: flash bank 2 (0x08040000, 256 KiB) in dual-bank mode (DBANK=1, the option bytes' default), 2 KiB pages, 8-byte program unit (a double-word, the ECC word), zeros may be programmed over programmed data. The image stays in bank 1 (256 KiB). Erase and write refuse anything outside the region, and anything in single-bank mode. A write stops at the first unit the flash refuses, one that is not erased: `BSP_NVM_REFUSED` (contract 1.3); any other flash error, in an erase or a write, is status 8. A load through lean-hwbridge erases the whole flash, bank 2 included |
 
@@ -42,8 +42,9 @@ lbsp build-load-run --bsp nucleo-l552 --until 'hello-world done' --timeout 60
 The board support is an STM32CubeMX project (`nucleo-l552.ioc`), taken from
 [lean-ftl-stm32l5](https://github.com/sebastien-riou/lean-ftl-stm32l5) and kept regeneration-safe:
 lean-bsp code is only in `USER CODE` sections of the generated files (the glue in `main()`,
-`app_tick` and `app_on_fault` in `stm32l5xx_it.c`) and in files CubeMX does not generate. The
-project itself is lean-ftl-stm32l5's, renamed: `bsp_init()` sets up UART 0 (below) and makes the
+`app_tick` and the NMI's report in `stm32l5xx_it.c`) and in files CubeMX does not generate. The
+four fault handlers are `src/bsp_nucleo_l552.c`'s ("Generate IRQ handler" unticked in the `.ioc`):
+a handler in C cannot find the frame the core stacked. The project itself is lean-ftl-stm32l5's, renamed: `bsp_init()` sets up UART 0 (below) and makes the
 user button pin an input (the project gives it to the wakeup function). The project still
 initialises the ADC, RTC, UCPD, USB and LPUART1 peripherals as lean-ftl-stm32l5 did; nothing uses
 them.
